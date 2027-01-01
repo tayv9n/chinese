@@ -24,11 +24,18 @@ Nothing in this repository contains progress, keys or passwords.
 | `sw.js` | Keeps the app and recordings on the device |
 | `cards.json` | The deck, in teaching order |
 | `grammar.json` | The lessons and their example sentences |
-| `audio/` | Ten cards to a file. `gNN` is grammar, `NNNb` replaces `NNN` (the old ones stay for devices still on the first version) |
+| `audio/` | Ten cards to a file: `NNNc` the deck, `hNN` grammar. `NNN`, `NNNb` and `gNN` are older recordings, kept for devices still on an older version |
 | `tests/` | `node tests/srs.test.js`, then `grammar.test.js` and `github.test.js` (need Playwright) |
 
 The site is served from the `gh-pages` branch. Run `sh tests/stamp.sh` before committing a change, so devices fetch the new version. A card's position in `cards.json` is its key in saved progress: edit in place or append, never reorder or delete. Grammar card *n* is saved under 5000 + *n* and follows the same rule. Give a changed recording a new file name, because devices keep audio by name.
 
 ## Credits
 
-Word order blends SUBTLEX-CH film subtitle counts and wordfreq. All grammar examples and the deck sentences that carry a `src` field (sentence number and author) are from [Tatoeba](https://tatoeba.org), written by contributors who list Chinese as their native language, under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Some were converted from traditional to simplified characters. The remaining sentences, the lesson explanations and most of the English are by Claude and have not been checked by a native speaker. Voices are computer generated with Kokoro (Apache 2.0). Fonts: LXGW WenKai (a subset) and Figtree, both under the SIL Open Font License in `fonts/`.
+Word order blends SUBTLEX-CH film subtitle counts and wordfreq. All grammar examples and the deck sentences that carry a `src` field (sentence number and author) are from [Tatoeba](https://tatoeba.org), written by contributors who list Chinese as their native language, under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Some were converted from traditional to simplified characters. The remaining sentences, the lesson explanations and most of the English are by Claude and have not been checked by a native speaker. Single words are spoken by native speakers wherever a free recording exists (about 2,250 of 2,500), trimmed and levelled from [Audio-CMN](https://github.com/hugolpz/audio-cmn), and those recordings stay under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/):
+
+- Audio-CMN (CC BY-SA 4.0, 2015), Yue Tan, Nicolas Vion, Hugo Pierre Lopez (most words)
+- Audio-CMN (CC BY-SA 4.0, 2015), Chen Wang, Hugo Pierre Lopez (a few single characters)
+
+The other words and all sentences are computer generated with Qwen3-TTS (Apache 2.0), voice Serena, and were checked by speech recognition and pitch analysis, not by a native listener.
+
+Fonts: LXGW WenKai (a subset) and Figtree, both under the SIL Open Font License in `fonts/`.

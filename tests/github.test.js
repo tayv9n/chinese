@@ -79,7 +79,7 @@ const data = () => { const g = [...gh.gists.values()].find(g => g.files[DATA]); 
   // 9. No internet at all: the app opens, shows progress, and plays sound from the device.
   await p.evaluate(() => navigator.serviceWorker.ready); await p.click("[data-tab=set]"); await until(async () => /Everything is on this device/.test(await p.textContent("#off")), "recordings saved", 60000);
   await phone.setOffline(true); gh.down = true; await p.reload(); await p.waitForSelector(".band"); assert.match(await p.textContent(".band p"), /words/); await answer(p, 1);
-  assert(await p.evaluate(async () => (await (await fetch("audio/249.mp3")).arrayBuffer()).byteLength > 1000)); assert(await p.evaluate(() => document.fonts.load('20px "LXGW WenKai"').then(f => f.length > 0))); await shot(p, "10-noinet"); gh.down = false; await phone.setOffline(false);
+  assert(await p.evaluate(async () => (await (await fetch("audio/249c.mp3")).arrayBuffer()).byteLength > 1000)); assert(await p.evaluate(() => document.fonts.load('20px "LXGW WenKai"').then(f => f.length > 0))); await shot(p, "10-noinet"); gh.down = false; await phone.setOffline(false);
   await p.click("[data-tab=set]"); await p.click("[data-a=syncnow]"); await saved(p);
 
   // 10. Sign out wipes this device; signing in on a wiped phone brings everything back.

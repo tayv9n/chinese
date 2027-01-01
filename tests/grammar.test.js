@@ -5,7 +5,7 @@ const R = f => JSON.parse(fs.readFileSync(path.join(__dirname, "..", f))), DECK 
 const pos = new Map(DECK.map((r, i) => [r.w, i])), at = w => pos.get(w) ?? pos.get(w[0]);
 for (const L of G.lessons) { assert(L.x.filter(n => G.cards[n].c).length >= 2, L.k); for (const n of L.x) { const c = G.cards[n]; assert(c.src && c.e && G.lessons[c.l] === L); for (const [t, p] of c.t) if (p && c.c) assert(at(t) < L.at, L.k + " " + t); } }
 DECK.forEach((r, i) => { for (const [t, p] of r.t) if (p) assert(at(t) <= i, i + " " + t); });
-for (const r of [...DECK.map((r, i) => ({ ...r, f: r.f || String(Math.floor(i / 10)).padStart(3, "0") })), ...G.cards]) { const z = fs.statSync(path.join(__dirname, "../audio", r.f + ".mp3")).size; for (let k = 0; k < r.a.length; k += 2) assert(r.a[k + 1] > 500 && r.a[k] + r.a[k + 1] <= z); }
+for (const r of [...DECK.map((r, i) => ({ ...r, f: String(Math.floor(i / 10)).padStart(3, "0") + "c" })), ...G.cards.map((r, i) => ({ ...r, f: "h" + String(Math.floor(i / 10)).padStart(2, "0") }))]) { const z = fs.statSync(path.join(__dirname, "../audio", r.f + ".mp3")).size; for (let k = 0; k < r.a.length; k += 2) assert(r.a[k + 1] > 500 && r.a[k] + r.a[k + 1] <= z); }
 require("./serve.js")(8131);
 (async () => {
   const b = await chromium.launch(), errs = [], URL_ = "http://localhost:8131/chinese/";
