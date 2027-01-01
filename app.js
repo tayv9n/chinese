@@ -743,7 +743,7 @@ const offline = {
   async show() {
     if (!$("off")) return; if (!this.can()) { $("off").textContent = "This browser can't keep the app offline."; $("offb").hidden = true; return; }
     if (!this.on) await this.count(); const e = $("off"); if (!e) return;
-    e.textContent = this.n >= this.all ? "Everything is on this device: all cards and all recordings." : this.on ? `Saving recordings: ${Math.round(this.n / this.all * 100)}% of 34 MB.` : `The cards are saved. Recordings: ${Math.round(this.n / this.all * 100)}% of 34 MB.`;
+    e.textContent = this.n >= this.all ? "Everything is on this device: all cards and all recordings." : this.on ? `Saving recordings: ${Math.round(this.n / this.all * 100)}% of 41 MB.` : `The cards are saved. Recordings: ${Math.round(this.n / this.all * 100)}% of 41 MB.`;
     $("offb").hidden = this.on || this.n >= this.all;
   },
   auto() { if (this.can() && !(navigator.connection && navigator.connection.saveData)) this.run(); },
