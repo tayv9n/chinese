@@ -1,6 +1,7 @@
 /* Mandarin sentence cards. srs.js holds the scheduler; this file holds storage, sound and screens.
    cards.json is the deck in teaching order. A card's id is its number in that list and its key in saved progress,
-   so never renumber or reorder existing cards: append new ones or edit text in place. */
+   so never renumber or reorder existing cards: append new ones or edit text in place.
+   grammar.json holds the lessons and their cards. Grammar card n is saved under GBASE + n: append there too, never reorder. */
 {
 "use strict";
 const $ = id => document.getElementById(id);
@@ -10,7 +11,7 @@ const fmt = n => Math.round(n).toLocaleString("en-US");
 const plural = (n, w) => fmt(n) + " " + w + (n === 1 ? "" : "s");
 const ICON = {
   study: '<path d="M4 5h16v14H4z"/><path d="M12 5v14M4 12h16" stroke-dasharray="2 2.6"/>',
-  words: '<path d="M5 6h14M5 12h14M5 18h9"/>', stats: '<path d="M5 19V11M12 19V5M19 19v-9"/>',
+  words: '<path d="M5 6h14M5 12h14M5 18h9"/>', gram: '<path d="M8 4H5v16h3M16 4h3v16h-3M9.5 12h5"/>', stats: '<path d="M5 19V11M12 19V5M19 19v-9"/>',
   set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   say: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
   slow: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.6 1.8M9.5 2.8h5"/>',
@@ -20,11 +21,15 @@ const ICON = {
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
 /* ---------- deck ---------- */
-let DECK = [], BYW = new Map(), COVER = { sp: [0], wr: [0] };
+const GBASE = 5000;
+let DECK = [], GR = { lessons: [], cards: [] }, BYW = new Map(), COVER = { sp: [0], wr: [0] };
+const rec = i => i >= GBASE ? GR.cards[i - GBASE] : DECK[i];
+const isG = i => i >= GBASE;
+const words = () => cards.slice(0, DECK.length); // the word deck without grammar cards
 const bare = t => BYW.has(t) ? t : (t.length === 2 && t[0] === t[1] && BYW.has(t[0]) ? t[0] : null);
 
 /* ---------- saved state ---------- */
-const DEF = { perDay: 7, revMax: 200, front: "both", again: true, rate: 1, zh: "kai", extra: 0, extraDay: 0, t: 0 };
+const DEF = { perDay: 7, revMax: 200, front: "both", again: true, rate: 1, zh: "kai", extra: 0, extraDay: 0, gram: 1, t: 0 };
 let cards = [], prefs = { ...DEF }, days = {};      // days: {dayNumber: {device: counters}}
 const K = ["s", "d", "v", "e", "r", "l", "p", "f", "t"];
 const pack = c => K.map(k => c[k] || 0);
@@ -242,18 +247,32 @@ const solid = c => !!c && (c.s === SRS.KNOWN || (c.s === SRS.REVIEW && c.v >= SR
 const extraNow = () => prefs.extraDay === today() ? prefs.extra : 0;
 function opts() {
   const t = tally(today());
-  return { now: Date.now(), newLeft: Math.max(0, prefs.perDay + extraNow() - (t.n || 0)), revLeft: Math.max(0, prefs.revMax - (t.rp || 0) - (t.rf || 0)), skip: session.skipDay === today() ? session.skip : {}, last: session.last, sinceNew: session.sinceNew };
+  return { now: Date.now(), newLeft: Math.max(0, prefs.perDay + extraNow() - (t.n || 0)), words: DECK.length, first: gramNew(), revLeft: Math.max(0, prefs.revMax - (t.rp || 0) - (t.rf || 0)), skip: session.skipDay === today() ? session.skip : {}, last: session.last, sinceNew: session.sinceNew };
 }
 function setCard(i, c, day, delta) { cards[i] = c; store.card(i); if (delta) bump(day, delta); }
 // Change a card outside of grading, keeping the history line honest about words gained or lost.
 function mark(i, s) {
   const old = cards[i], c = { ...(old || SRS.blank()), s, t: Date.now() };
   if (s === SRS.NEW) Object.assign(c, SRS.blank(), { t: Date.now() });
-  const g = learned(c) - learned(old), m = solid(c) - solid(old), dl = {};
+  const k = isG(i) ? 0 : 1, g = k * (learned(c) - learned(old)), m = k * (solid(c) - solid(old)), dl = {};
   if (g) dl.lw = g; if (m) dl.mt = m;
   session.undo.push({ i, prev: old, day: today(), delta: dl });
   setCard(i, c, today(), g || m ? dl : null);
 }
+
+/* ---------- grammar lessons ----------
+   A lesson opens once every word before its "at" position has been learned, so its sentences hold nothing new except the
+   pattern. Starting one gives its cards a first-seen day; until then they stay out of the queue. */
+const own = L => L.x.filter(n => GR.cards[n].c).map(n => GBASE + n);
+const begun = L => own(L).some(i => cards[i] && (cards[i].f || cards[i].s));
+function gramNew() { const o = []; for (const L of GR.lessons) for (const i of own(L)) { const c = cards[i]; if (c && c.s === SRS.NEW && c.f) o.push(i); } return o; }
+function gramToday() { const d = today(); return GR.lessons.filter(L => { const f = own(L).map(i => cards[i] ? cards[i].f : 0).filter(Boolean); return f.length && Math.min(...f) === d; }).length; }
+function reach() { const k = cards.findIndex((c, i) => i < DECK.length && !(c && c.s !== SRS.NEW && c.s !== SRS.LEARN)); return k < 0 ? DECK.length : k; } // words learned without a gap
+function lessonDue() {
+  if (!prefs.gram || !prefs.perDay || gramToday() >= prefs.gram) return null;
+  const n = reach(); return GR.lessons.find(L => L.at <= n && !begun(L)) || null;
+}
+function startLesson(L, s = SRS.NEW) { const t = Date.now(), d = today(); for (const i of own(L)) { cards[i] = { ...SRS.blank(), s, f: s ? 0 : d, t }; store.card(i); } }
 
 /* ---------- sound ----------
    iPhones only let a page speak after a tap, and only through a player that the tap started.
@@ -269,10 +288,11 @@ const sound = {
     this.el.src = "data:audio/wav;base64," + btoa(String.fromCharCode(...b));
     const p = this.el.play(); if (p) p.catch(e => { if (e.name === "NotAllowedError") this.ready = false; });
   },
+  name: i => rec(i).f || String(Math.floor(i / 10)).padStart(3, "0"),
   file(i) {
-    const n = Math.floor(i / 10);
+    const n = this.name(i);
     if (!this.files.has(n)) {
-      const p = fetch("audio/" + String(n).padStart(3, "0") + ".mp3").then(r => { if (!r.ok) throw new Error("audio " + r.status); return r.arrayBuffer(); });
+      const p = fetch("audio/" + n + ".mp3").then(r => { if (!r.ok) throw new Error("audio " + r.status); return r.arrayBuffer(); });
       p.catch(() => this.files.delete(n)); this.files.set(n, p);
       if (this.files.size > 40) this.files.delete(this.files.keys().next().value);
     }
@@ -280,7 +300,7 @@ const sound = {
   },
   async url(i, kind) {
     const k = kind + i; if (this.urls.has(k)) return this.urls.get(k);
-    const a = DECK[i].a, [o, n] = kind === "s" ? [a[0], a[1]] : [a[2], a[3]];
+    const a = rec(i).a, [o, n] = kind === "s" ? [a[0], a[1]] : [a[2], a[3]];
     const part = (await this.file(i)).slice(o, o + n);
     let u; if (this.asData) { let t = ""; for (const x of new Uint8Array(part)) t += String.fromCharCode(x); u = "data:audio/mpeg;base64," + btoa(t); }
     else u = URL.createObjectURL(new Blob([part], { type: "audio/mpeg" }));
@@ -288,7 +308,7 @@ const sound = {
     if (this.urls.size > 60) { const [k0, u0] = this.urls.entries().next().value; if (u0 !== this.el.src) URL.revokeObjectURL(u0); this.urls.delete(k0); }
     return u;
   },
-  prefetch(list) { for (const i of list) for (const k of ["s", "w"]) this.url(i, k).catch(() => {}); },
+  prefetch(list) { for (const i of list) for (const k of isG(i) ? ["s"] : ["s", "w"]) this.url(i, k).catch(() => {}); },
   stop() { this.tok++; this.el.pause(); },
   // list: [[card, "s" sentence or "w" word], ...] played one after the other
   async play(list, rate = prefs.rate) {
@@ -315,11 +335,14 @@ const sound = {
 };
 
 /* ---------- study session ---------- */
-const session = { on: false, i: -1, back: false, t0: 0, last: -1, sinceNew: 0, undo: [], skip: {}, skipDay: 0, sel: null, count: 0 };
-function start() { sound.unlock(); session.on = true; session.last = -1; advance(); }
-function stopStudy() { session.on = false; session.i = -1; sound.stop(); tab = "study"; render(); store.flush(); }
+const session = { on: false, i: -1, back: false, t0: 0, last: -1, sinceNew: 0, undo: [], skip: {}, skipDay: 0, sel: null, count: 0, lesson: null };
+function start() { sound.unlock(); session.on = true; session.last = -1; session.opened = false; advance(); }
+function stopStudy() { session.on = false; session.lesson = null; session.i = -1; sound.stop(); tab = "study"; render(); store.flush(); }
 function advance() {
-  const r = SRS.next(cards, opts());
+  const o = opts(), r = SRS.next(cards, o), L = lessonDue(), now = Date.now();
+  // A lesson comes first when a session starts, or after today's cards when those cards are what unlocked it.
+  if (L && (!session.opened || r.i < 0 || (!r.q.rev.length && !r.q.fresh.length && !(cards[r.i].d <= now)))) { session.opened = true; session.lesson = L; session.i = -1; session.q = r.q; sound.stop(); render(); view.scrollTop = 0; sound.prefetch(L.x.map(n => GBASE + n)); return; }
+  session.opened = true; session.lesson = null;
   session.i = r.i; session.back = false; session.sel = null; session.t0 = Date.now(); session.q = r.q;
   if (r.i < 0) { session.on = false; sound.stop(); session.finished = true; render(); store.flush(); return; }
   render(); view.scrollTop = 0;
@@ -329,26 +352,26 @@ function advance() {
 function reveal() {
   if (session.back) return; session.back = true; render();
   const i = session.i;
-  if (prefs.front !== "both") sound.play([[i, "s"]]); else if (prefs.again) sound.play([[i, "w"], [i, "s"]]);
+  if (prefs.front !== "both") sound.play([[i, "s"]]); else if (prefs.again) sound.play(isG(i) ? [[i, "s"]] : [[i, "w"], [i, "s"]]);
 }
 function grade(g) {
   if (!session.on || !session.back) return;
   const i = session.i, now = Date.now(), d = SRS.dayOf(now), old = cards[i], was = old ? old.s : SRS.NEW, c = SRS.answer(old, g, now, i);
   const dl = { r: 1, ["abcd"[g]]: 1, ms: Math.min(60000, now - session.t0) };
-  if (was === SRS.NEW) { dl.n = 1; session.sinceNew = 0; }
+  if (was === SRS.NEW) { dl[isG(i) ? "gn" : "n"] = 1; session.sinceNew = 0; }
   if (was === SRS.REVIEW) { dl[g ? "rp" : "rf"] = 1; session.sinceNew++; }
-  const w = learned(c) - learned(old), m = solid(c) - solid(old); if (w) dl.lw = w; if (m) dl.mt = m;
+  const k = isG(i) ? 0 : 1, w = k * (learned(c) - learned(old)), m = k * (solid(c) - solid(old)); if (w) dl.lw = w; if (m) dl.mt = m;
   session.undo.push({ i, prev: old, day: d, delta: dl, graded: true, sinceNew: session.sinceNew }); if (session.undo.length > 100) session.undo.shift();
   setCard(i, c, d, dl); session.last = i; session.count++;
   const leech = c.l > old?.l && c.l >= SRS.CFG.leech && c.l % 4 === 0;
   advance();
-  if (leech) toast(`You've missed ${DECK[i].w} ${c.l} times. Bin it and move on?`, "Bin it", () => { mark(i, SRS.BINNED); if (session.on && session.i === i) advance(); });
+  if (leech) toast(`You've missed ${isG(i) ? "this one" : DECK[i].w} ${c.l} times. Bin it and move on?`, "Bin it", () => { mark(i, SRS.BINNED); if (session.on && session.i === i) advance(); });
 }
 function undo() {
   const u = session.undo.pop(); if (!u) return;
   const t = Date.now(); cards[u.i] = { ...(u.prev || SRS.blank()), t }; store.card(u.i);
   if (Object.keys(u.delta).length) bump(u.day, u.delta, -1);
-  if (u.graded) { session.on = true; session.i = u.i; session.last = -1; session.back = true; session.sel = null; session.t0 = t; session.q = SRS.queues(cards, opts()); session.count--; tab = "study"; render(); }
+  if (u.graded) { session.on = true; session.lesson = null; session.i = u.i; session.last = -1; session.back = true; session.sel = null; session.t0 = t; session.q = SRS.queues(cards, opts()); session.count--; tab = "study"; render(); }
   else { toast("Undone"); session.on ? advance() : render(); }
 }
 function bury() { const i = session.i; if (session.skipDay !== today()) { session.skip = {}; session.skipDay = today(); } session.skip[i] = true; advance(); }
@@ -357,14 +380,14 @@ function remoteChange() { if (!session.on) render(); } // never swap a card out 
 /* ---------- shared pieces ---------- */
 const grid = (w, cls = "") => `<span class="grid n${Math.min(4, w.length)} ${cls}" lang="zh-Hans">${[...w].map(c => `<span>${c}</span>`).join("")}</span>`;
 function sentence(i, back) {
-  const r = DECK[i], sel = session.sel ?? r.w;
+  const r = rec(i), hot = isG(i) ? GR.lessons[r.l].m : null;
   const n = r.t.length, len = r.t.reduce((a, t) => a + t[0].length, 0);
   const fs = `clamp(30px,min(${(86 / Math.max(5, len)).toFixed(1)}vw,9vh),${len <= 4 ? 84 : len <= 7 ? 68 : 56}px)`;
   let out = "";
   for (let k = 0; k < n; k++) {
     let [t, p] = r.t[k]; if (!p) continue;
     let tail = r.t[k + 1] && !r.t[k + 1][1] ? r.t[k + 1][0] : "";
-    const cls = "tok" + (back && bare(t) === r.w ? " t" : "") + (back && t === session.sel ? " sel" : "");
+    const cls = "tok" + (back && (hot ? hot.includes(t) : bare(t) === r.w) ? " t" : "") + (back && t === session.sel ? " sel" : "");
     const inner = `<span class="py"${back ? ' lang="zh-Latn"' : ' aria-hidden="true"'}>${p}</span><span class="hz" lang="zh-Hans">${t}</span>`;
     const w = back ? `<button class="${cls}" data-tok="${t}">${inner}</button>` : `<span class="${cls}">${inner}</span>`;
     out += tail ? `<span class="grp">${w}<span class="pt" lang="zh-Hans">${tail}</span></span>` : w;
@@ -372,10 +395,30 @@ function sentence(i, back) {
   return `<div class="sent ${back ? "back" : "front"}" style="--fs:${fs}">${out}</div>`;
 }
 function wordPanel(i) {
-  const r = DECK[i], t = session.sel ?? r.w, b = bare(t), j = b ? BYW.get(b) : i, e = DECK[j], other = b !== r.w;
+  const r = rec(i), lead = isG(i) && !session.sel, L = isG(i) && GR.lessons[r.l];
+  if (lead) return `<div class="word gnote"><div><b>${zh(L.t)}</b><span>${zh(pat(L, r.t))}</span></div><button class="btn soft" data-a="peek" data-l="${r.l}">See the lesson</button></div>`;
+  const t = session.sel ?? r.w, b = bare(t), j = b ? BYW.get(b) : i, e = DECK[j], other = b !== r.w;
   const py = (r.t.find(x => x[0] === t) || [0, e.p])[1];
   const g = t !== b ? e.g + " (said twice: softer, briefer)" : e.g;
   return `<div class="word ${other ? "other" : ""}">${grid(t)}<div><b>${esc(other ? py : e.p)}</b><span>${esc(g)}</span></div><button class="ico" data-a="word" data-i="${j}" aria-label="Play the word">${icon("say")}</button></div>`;
+}
+// The pattern a lesson card shows: the one sharing most marker characters with its sentence.
+function pat(L, toks) {
+  const s = toks.map(t => t[0]).join(""), fit = f => { const z = f[0].match(/[\u4e00-\u9fff]/g) || []; return z.filter(c => s.includes(c)).length - z.filter(c => !s.includes(c)).length; };
+  return L.f.reduce((a, b) => fit(b) > fit(a) ? b : a)[0];
+}
+/* Chinese inside an explanation: each word can be tapped for its sound and meaning. */
+function cut(s) {
+  const o = []; for (let i = 0; i < s.length;) { let n = Math.min(4, s.length - i); while (n > 1 && !BYW.has(s.slice(i, i + n))) n--; o.push(s.slice(i, i + n)); i += n; } return o;
+}
+const zh = s => esc(s).replace(/[\u4e00-\u9fff]+/g, m => `<span lang="zh-Hans" class="zi">${cut(m).map(w => { const b = bare(w); return b ? `<button data-w="${BYW.get(b)}">${w}</button>` : w; }).join("")}</span>`);
+const spoken = (toks, hot) => toks.map(([t, p], k) => { if (!p) return ""; const b = bare(t), e = toks[k + 1] && !toks[k + 1][1] ? toks[k + 1][0] : "", h = `<span class="py" lang="zh-Latn">${p}</span><span class="hz" lang="zh-Hans">${t}</span>`, c = "tok" + (hot.includes(t) ? " t" : ""), w = b ? `<button class="${c}" data-w="${BYW.get(b)}">${h}</button>` : `<span class="${c}">${h}</span>`; return e ? `<span class="grp">${w}<span class="pt" lang="zh-Hans">${e}</span></span>` : w; }).join("");
+function lessonBody(L) {
+  const by = [...new Set(L.x.map(n => GR.cards[n].src[1]))];
+  return `<h2 class="lt">${zh(L.t)}</h2><div class="prose lp">${L.p.map(p => `<p>${zh(p)}</p>`).join("")}</div>
+    <div class="pats">${L.f.map(([a, x, e]) => `<div><b>${zh(a)}</b><div class="sent back">${spoken(x, L.m)}</div><span class="dim">${esc(e)}</span></div>`).join("")}</div>
+    <h3 class="lh">How people say it</h3><ul class="exs">${L.x.map(n => { const c = GR.cards[n]; return `<li><button class="ico" data-a="sent" data-i="${GBASE + n}" aria-label="Play this sentence">${icon("say")}</button><div><div class="sent back">${spoken(c.t, L.m)}</div><p>${esc(c.e)}</p></div></li>`; }).join("")}</ul>
+    <p class="dim small">These sentences were written by people who list Chinese as their native language on <a href="https://tatoeba.org" target="_blank" rel="noopener">Tatoeba</a> (CC BY 2.0 FR): ${by.map(esc).join(", ")}. Tap any word for its meaning.</p>`;
 }
 function toast(msg, act, fn) {
   toastEl.innerHTML = `<span>${esc(msg)}</span>${act ? `<button>${esc(act)}</button>` : ""}`; toastEl.hidden = false;
@@ -386,15 +429,15 @@ const STATE = c => !c || c.s === 0 ? ["Not yet", ""] : c.s === 1 ? ["Learning", 
 
 /* ---------- screens ---------- */
 let tab = "study";
-const TABS = [["study", "Study"], ["words", "Words"], ["stats", "Progress"], ["set", "Settings"]];
+const TABS = [["study", "Study"], ["gram", "Grammar"], ["words", "Words"], ["stats", "Progress"], ["set", "Settings"]];
 function render() {
   if (!DECK.length) return;
   document.documentElement.dataset.zh = prefs.zh;
   nav.hidden = $("ch").hidden = session.on;
   nav.innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}"${k === tab ? ' aria-current="page"' : ""}>${icon(k)}${l}</button>`).join("");
   tip.hidden = true;
-  if (session.on) return drawCard();
-  ({ study: drawHome, words: drawWords, stats: drawStats, set: drawSettings })[tab]();
+  if (session.on) return session.lesson ? drawLesson() : drawCard();
+  ({ study: drawHome, gram: drawGrammar, words: drawWords, stats: drawStats, set: drawSettings })[tab]();
 }
 
 function drawHome() {
@@ -402,38 +445,63 @@ function drawHome() {
     view.innerHTML = `<div class="wrap" style="padding-block:40px"><h2>Loading your progress</h2><p class="dim" style="margin-top:8px">${esc(store.status())}</p>${WEB ? `<button class="btn soft" data-tab="set" style="margin-top:16px">Settings</button>` : ""}</div>`; return;
   }
   const o = opts(), q = SRS.queues(cards, { ...o, skip: o.skip }), t = tally(today());
-  const nxt = cards.findIndex(c => !c || c.s === 0), known = cards.filter(learned).length, begun = cards.some(Boolean);
-  const word = nxt < 0 ? DECK[DECK.length - 1] : DECK[q.fresh[0] ?? nxt];
-  const todo = q.learn.length + q.rev.length + q.fresh.length, done = !todo;
-  const mins = Math.max(1, Math.round((q.fresh.length * 4 + q.rev.length * 1.15 + q.learn.length * 1.6) * 9 / 60));
-  const title = !begun ? "Your first sentence is one character long" : done ? (t.r ? "Done for today" : "Nothing due right now") : q.fresh.length ? `${plural(q.fresh.length, "new word")} today` : `${plural(q.rev.length + q.learn.length, "card")} to review`;
-  const line = !begun ? "Every sentence after it adds one new word to the ones you already have." : done ? `You know ${plural(known, "word")}. Now go watch or read something in Chinese.` : `About ${plural(mins, "minute")}. You know ${plural(known, "word")} so far.`;
+  const nxt = words().findIndex(c => !c || c.s === 0), known = words().filter(learned).length, started = cards.some(Boolean), L = lessonDue(), fw = q.fresh.filter(i => !isG(i)), fg = q.fresh.length - fw.length;
+  const word = nxt < 0 ? DECK[DECK.length - 1] : DECK[fw[0] ?? nxt];
+  const todo = q.learn.length + q.rev.length + q.fresh.length + (L ? 1 : 0), done = !todo;
+  const mins = Math.max(1, Math.round((q.fresh.length * 4 + q.rev.length * 1.15 + q.learn.length * 1.6 + (L ? 22 : 0)) * 9 / 60));
+  const title = !started ? "Your first sentence is one character long" : done ? (t.r ? "Done for today" : "Nothing due right now") : fw.length ? `${plural(fw.length, "new word")} today` : q.rev.length + q.learn.length + fg ? `${plural(q.rev.length + q.learn.length + fg, "card")} to review` : "One grammar lesson today";
+  const line = !started ? "Every sentence after it adds one new word to the ones you already have." : done ? `You know ${plural(known, "word")}. Now go watch or read something in Chinese.` : `About ${plural(mins, "minute")}. You know ${plural(known, "word")} so far.`;
   view.innerHTML = `<div class="band"><div class="wrap">${grid(word.w)}<div><h1>${title}</h1><p>${line}</p></div></div></div>
   <div class="wrap" style="padding-bottom:28px">
     <div class="counts num"><div><b class="cN">${q.fresh.length}</b>New</div><div><b class="cL">${q.learn.length}</b>Learning</div><div><b class="cR">${q.rev.length}</b>Due</div></div>
     ${done ? `<button class="btn big" data-a="more"${nxt < 0 ? " disabled" : ""}>Learn ${Math.min(5, DECK.length - known) || 5} more today</button>` : `<button class="btn big" data-a="start">${t.r ? "Keep studying" : "Study now"}</button>`}
-    <div class="row" style="margin-top:20px"><div><b>New words a day</b><p class="dim small" id="pace">${pace()}</p></div>${stepper("perDay", prefs.perDay, "New words a day")}</div>
-    ${!begun ? `<div class="row"><div><b>Already know some Chinese?</b><p class="dim small">Skip past the words you have.</p></div><button class="btn soft" data-tab="set">Skip ahead</button></div>` : ""}
+    ${L ? `<div class="row" style="margin-top:20px"><div><b>Today's grammar</b><p class="dim small">${esc(L.t)}</p></div><button class="btn soft" data-les="${GR.lessons.indexOf(L)}">Read it</button></div>` : ""}
+    <div class="row"${L ? "" : ' style="margin-top:20px"'}><div><b>New words a day</b><p class="dim small" id="pace">${pace()}</p></div>${stepper("perDay", prefs.perDay, "New words a day")}</div>
+    ${!started ? `<div class="row"><div><b>Already know some Chinese?</b><p class="dim small">Skip past the words you have.</p></div><button class="btn soft" data-tab="set">Skip ahead</button></div>` : ""}
     ${WEB && !store.gh ? `<div class="row"><div><b>Keep your progress everywhere</b><p class="dim small">Sign in once on each phone or computer.</p></div><button class="btn soft" data-a="account">Sign in</button></div>` : ""}
     <p class="dim small" id="sync" style="padding-top:14px;border-top:1px solid var(--line)">${esc(store.status())}</p></div>`;
 }
 function pace() {
-  const left = DECK.length - cards.filter(c => c && c.s !== 0).length;
+  const left = DECK.length - words().filter(c => c && c.s !== 0).length;
   if (!left) return "You've started every word.";
   if (!prefs.perDay) return "Paused. Reviews keep coming, so you won't lose what you have.";
   const d = new Date(); d.setDate(d.getDate() + Math.ceil(left / prefs.perDay));
   return `All 2,500 started by ${d.toLocaleDateString("en-US", { month: "long", year: "numeric" })}.`;
 }
-const stepper = (k, v, label) => `<div class="step" role="group" aria-label="${label}"><button data-step="${k}" data-by="-1" aria-label="Fewer">−</button><input id="in-${k}" class="num" type="number" inputmode="numeric" min="0" max="${k === "perDay" ? 100 : 9999}" value="${v}" data-num="${k}" aria-label="${label}"><button data-step="${k}" data-by="1" aria-label="More">+</button></div>`;
+const CAP = { perDay: 100, gram: 5 };
+const stepper = (k, v, label) => `<div class="step" role="group" aria-label="${label}"><button data-step="${k}" data-by="-1" aria-label="Fewer">−</button><input id="in-${k}" class="num" type="number" inputmode="numeric" min="0" max="${CAP[k] || 9999}" value="${v}" data-num="${k}" aria-label="${label}"><button data-step="${k}" data-by="1" aria-label="More">+</button></div>`;
 function setNum(k, v) {
-  v = Math.max(0, Math.min(k === "perDay" ? 100 : 9999, Math.round(v) || 0));
+  v = Math.max(0, Math.min(CAP[k] || 9999, Math.round(v) || 0));
   if (prefs[k] !== v) { prefs[k] = v; store.pref(); }
   if (tab === "study") { const f = document.activeElement?.id; drawHome(); if (f) $(f)?.focus(); }
   else { const e = $("in-" + k); if (e) e.value = v; }
 }
 
+/* grammar */
+const TENSE = [["The past", ["le", "shide", "guo", "gang", "before", "yesterday"]], ["Happening now", ["zai", "zhengzai", "zhe"]], ["The future", ["future", "soon", "tomorrow"]]];
+let lesson = null;
+function drawGrammar() {
+  const G = GR.lessons; if (lesson !== null) {
+    const L = G[lesson], b = begun(L), n = own(L).length;
+    view.innerHTML = `<div class="wrap les"><button class="btn soft back1" data-a="lessons">All lessons</button>${lessonBody(L)}
+      <div class="acts">${b ? `<p class="dim small">Its ${n} cards are in your reviews.</p><button class="btn soft" data-a="restart">Start its cards over</button>` : `<button class="btn big" data-a="addcards">Add its ${n} cards now</button>${L.at > reach() ? `<p class="dim small">You haven't met all the words in it yet. It comes up by itself after word ${L.at}.</p>` : ""}`}</div></div>`; return;
+  }
+  const n = reach(), did = G.filter(begun).length, at = k => G.findIndex(L => L.k === k);
+  view.innerHTML = `<div class="wrap" style="padding-top:20px;padding-bottom:30px"><h2>Grammar, one pattern at a time</h2>
+    <p style="margin-top:8px;max-width:62ch">A lesson turns up in your study once you've learned every word in its sentences. Read it, then its cards join your reviews. ${did ? `You've started ${did} of ${G.length}.` : `There are ${G.length}, and you can read any of them now.`}</p>
+    <div class="tense"><p><b>Looking for tenses?</b> Mandarin doesn't have any. Verbs never change. Time words and a few small markers do the work.</p>${TENSE.map(([t, ks]) => `<div><span>${t}</span><div>${ks.map(k => `<button class="btn soft" data-les="${at(k)}">${SHORT[k].replace(/[\u4e00-\u9fff…]+/g, m => `<span lang="zh-Hans">${m}</span>`)}</button>`).join("")}</div></div>`).join("")}</div>
+    <ul class="wl gl">${G.map((L, i) => { const b = begun(L), s = b ? ["Started", "y"] : L.at <= n ? ["Ready", "r"] : ["After word " + L.at, ""]; return `<li><button data-les="${i}"><span class="dim num small">${i + 1}</span><span class="g">${esc(L.t)}</span><span class="pill ${s[1]}">${s[0]}</span></button></li>`; }).join("")}</ul></div>`;
+}
+const SHORT = { le: "Done: 了", shide: "When, where, how: 是…的", guo: "Ever: 过", gang: "Just now: 刚", before: "Used to: 以前", yesterday: "Yesterday", zai: "Doing: 在", zhengzai: "Right now: 正在", zhe: "Staying that way: 着", future: "Will, going to: 会, 要", soon: "About to: 快…了", tomorrow: "Tomorrow" };
+function drawLesson() {
+  const L = session.lesson;
+  view.innerHTML = `<div class="top"><button class="ico" data-a="stop" aria-label="Stop studying">${icon("x")}</button><div class="mid">Grammar</div><span class="ico"></span></div>
+  <div class="wrap les" style="flex:1">${lessonBody(L)}<p class="small dim" id="amsg" role="status"></p></div>
+  <div class="dock"><div class="two"><button class="btn soft" data-a="gknown">I know this already</button><button class="btn big" data-a="gotit">Show me the cards</button></div></div>`;
+}
+
 function drawCard() {
-  const i = session.i, r = DECK[i], c = cards[i], st = c ? c.s : 0, now = Date.now(), q = session.q, back = session.back;
+  const i = session.i, r = rec(i), c = cards[i], st = c ? c.s : 0, now = Date.now(), q = session.q, back = session.back;
   const on = st === 0 ? 0 : st === 2 ? 2 : 1, n = [q.fresh.length, q.learn.length, q.rev.length];
   const hide = !back && prefs.front === "listen";
   const total = session.undo.filter(u => u.graded).length, showHint = back && (tally(today()).r || 0) < 12 && Object.keys(days).length <= 3;
@@ -452,12 +520,12 @@ function drawCard() {
 }
 
 function menu() {
-  const i = session.i, r = DECK[i];
-  sheet(`<div class="hd"><h2><span lang="zh-Hans">${r.w}</span> options</h2><button class="ico" data-a="close" aria-label="Close">${icon("x")}</button></div><div class="acts">
+  const i = session.i, r = rec(i);
+  sheet(`<div class="hd"><h2>${isG(i) ? "Card" : `<span lang="zh-Hans">${r.w}</span>`} options</h2><button class="ico" data-a="close" aria-label="Close">${icon("x")}</button></div><div class="acts">
     <button class="btn soft" data-a="bury">Skip until tomorrow</button>
-    <button class="btn soft" data-a="known">I already know this word</button>
+    <button class="btn soft" data-a="known">I already know this${isG(i) ? "" : " word"}</button>
     <button class="btn soft" data-a="bin">Bin this card</button></div>
-    <p class="dim small">Binning is fine. If a card annoys you, drop it: you'll meet the word again. You can restore it from Words.</p>`);
+    <p class="dim small">Binning is fine. If a card annoys you, drop it: you'll meet ${isG(i) ? "the pattern" : "the word"} again. You can restore it from ${isG(i) ? "its lesson" : "Words"}.</p>`);
 }
 function sheet(html) { dlg.innerHTML = `<div class="sheet">${html}</div>`; if (!dlg.open) dlg.showModal(); }
 
@@ -490,7 +558,7 @@ function wordSheet(i) {
   sheet(`<div class="hd"><div><h2 lang="zh-Hans" style="font-size:44px;font-weight:400;line-height:1.1">${r.w}</h2><p><b>${r.p}</b> ${esc(r.g)}</p></div><button class="ico" data-a="close" aria-label="Close">${icon("x")}</button></div>
     <div>${sentence(i, true).replace(/--fs:[^"]*"/, '--fs:34px"').replace(/<button class="tok/g, '<button disabled class="tok').replace(/ data-tok="[^"]*"/g, "")}<p style="margin-top:8px">${esc(r.e)}</p></div>
     <div class="say" style="justify-content:flex-start"><button class="btn soft" data-a="sent" data-i="${i}">${icon("say")}Sentence</button><button class="btn soft" data-a="word" data-i="${i}">${icon("say")}Word</button></div>
-    <p class="dim small">${l}. ${due}</p>
+    <p class="dim small">${l}. ${due} ${r.src ? `Sentence by ${esc(r.src[1])}, a native speaker (<a href="https://tatoeba.org/en/sentences/show/${r.src[0]}" target="_blank" rel="noopener">Tatoeba ${r.src[0]}</a>).` : "Sentence written by Claude."}</p>
     <div class="acts">${c && (c.s === 4 || c.s === 5) ? `<button class="btn soft" data-m="0" data-i="${i}">Put it back in the deck</button>` : `<button class="btn soft" data-m="4" data-i="${i}">I already know this word</button><button class="btn soft" data-m="5" data-i="${i}">Bin this card</button>${c && c.s ? `<button class="btn soft" data-m="0" data-i="${i}">Start this word over</button>` : ""}`}</div>`);
 }
 
@@ -501,14 +569,14 @@ function history() {
   let w = 0, m = 0;
   for (let d = first; d <= t; d++) { const x = tally(d); w += x.lw || 0; m += x.mt || 0; out.push({ d, w, m, n: x.n || 0, r: x.r || 0, rp: x.rp || 0, rf: x.rf || 0, ms: x.ms || 0 }); }
   const L = out[out.length - 1]; // the card states are the truth; intervals also cross into "solid" by review only
-  L.w = cards.filter(learned).length; L.m = cards.filter(solid).length;
+  L.w = words().filter(learned).length; L.m = words().filter(solid).length;
   return out;
 }
 const dstr = (d, o = { month: "short", day: "numeric" }) => new Date(d * 86400000).toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
 function streak(h) { let n = 0, k = h.length - 1; if (!h[k].r) k--; for (; k >= 0 && h[k].r; k--) n++; return n; }
 function drawStats() {
-  const h = history(), L = h[h.length - 1], N = DECK.length, known = L.w, sol = L.m, going = cards.filter(c => c && c.s === 1).length;
-  let sp = 0, wr = 0; cards.forEach((c, i) => { if (learned(c)) { sp += DECK[i].sp; wr += DECK[i].wr; } });
+  const h = history(), L = h[h.length - 1], N = DECK.length, known = L.w, sol = L.m, W = words();
+  let sp = 0, wr = 0; W.forEach((c, i) => { if (learned(c)) { sp += DECK[i].sp; wr += DECK[i].wr; } });
   const SP = DECK.reduce((a, r) => a + r.sp, 0), WR = DECK.reduce((a, r) => a + r.wr, 0);
   const last30 = h.slice(-30), rp = last30.reduce((a, x) => a + x.rp, 0), rf = last30.reduce((a, x) => a + x.rf, 0), mins = last30.reduce((a, x) => a + x.ms, 0) / 60000, act = last30.filter(x => x.r).length;
   const goal = [25, 50, 100, 250, 500, 750, 1000, 1500, 2000, 2500].find(x => x > known) || N;
@@ -527,7 +595,7 @@ function drawStats() {
     <section class="ch"><header><h2>Reviews coming up</h2><span class="dim small">Next 30 days, from cards you have now</span></header><svg class="plot" id="c3" height="180" role="img" aria-label="Reviews due over the next 30 days"></svg><div id="c3t"></div></section></div>`;
   line($("c1"), h); heat($("c2"), h); due($("c3"));
 }
-function eta() { const left = cards.length - cards.filter(c => c && c.s !== 0).length; if (!left) return "Done"; if (!prefs.perDay) return "Paused"; const d = new Date(); d.setDate(d.getDate() + Math.ceil(left / prefs.perDay)); return d.toLocaleDateString("en-US", { month: "short", year: "numeric" }); }
+function eta() { const left = DECK.length - words().filter(c => c && c.s !== 0).length; if (!left) return "Done"; if (!prefs.perDay) return "Paused"; const d = new Date(); d.setDate(d.getDate() + Math.ceil(left / prefs.perDay)); return d.toLocaleDateString("en-US", { month: "short", year: "numeric" }); }
 const table = (id, head, rows) => `<details class="t"><summary>Show as a table</summary><div class="tb"><table id="${id}"><thead><tr>${head.map(x => `<th>${x}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
 function nice(max) { if (max <= 4) return [4, 2]; const p = 10 ** Math.floor(Math.log10(max)); for (const s of [0.25, 0.5, 1, 2, 2.5, 5]) { const st = s * p; if (st >= 1 && Number.isInteger(st) && max / st <= 4) return [Math.ceil(max / st) * st, st]; } return [p * 10, p * 5]; }
 function showTip(e, b, rest) { tip.replaceChildren(); const s = document.createElement("b"); s.textContent = b; tip.append(s, rest); tip.hidden = false; const w = tip.offsetWidth, hh = tip.offsetHeight; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, e.clientX - w / 2)) + "px"; tip.style.top = Math.max(8, e.clientY - hh - 16) + "px"; }
@@ -571,10 +639,11 @@ function due(svg) {
 let confirmOut = false;
 function drawSettings() {
   const sel = (k, o) => `<select id="st-${k}" data-pref="${k}" aria-label="${k}">${o.map(([v, l]) => `<option value="${v}"${String(prefs[k]) === String(v) ? " selected" : ""}>${l}</option>`).join("")}</select>`;
-  const kn = cards.filter(c => c && c.s === 4).length;
+  const kn = words().filter(c => c && c.s === 4).length;
   view.innerHTML = `<div class="wrap set" style="padding-bottom:40px">${WEB ? accountRows() : ""}<h2>Daily amount</h2>
     <div class="row"><div><span class="l">New words a day</span><p>Change it whenever you like. Zero pauses new words and keeps reviews going.</p></div>${stepper("perDay", prefs.perDay, "New words a day")}</div>
     <div class="row"><div><span class="l">Most reviews in a day</span><p>Anything over this waits until tomorrow.</p></div>${stepper("revMax", prefs.revMax, "Most reviews in a day")}</div>
+    <div class="row"><div><span class="l">Grammar lessons a day</span><p>Each one adds four or so cards. Zero turns them off. You can still read them under Grammar.</p></div>${stepper("gram", prefs.gram, "Grammar lessons a day")}</div>
     <h2>Cards and sound</h2>
     <div class="row"><div><span class="l">When a card appears</span></div>${sel("front", [["both", "Read and listen"], ["read", "Read first"], ["listen", "Listen first"]])}</div>
     <div class="row"><div><label for="st-again">Say it again with the answer</label><p>Plays the new word, then the sentence.</p></div><input type="checkbox" class="sw" id="st-again" data-check="again"${prefs.again ? " checked" : ""}></div>
@@ -590,7 +659,7 @@ function drawSettings() {
     <p>Both treated cards as the small part. The cards stop words leaking away; hours of shows, music and reading are what turn them into Chinese. If you're short on time, cut new words to zero before you cut those.</p>
     <p>Tap any word on the back of a card to see its meaning. Tones are written as spoken for 不 and 一. Two third tones in a row are written normally, though you'll hear the first one rise.</p></div>
     <h2>Keyboard</h2><div class="prose"><p>Space shows the answer, then counts as Good. 1 to 4 grade. R replays, S plays slowly, W says the word, Z undoes.</p></div>
-    <h2>Where this comes from</h2><div class="prose"><p>Word order blends how often words turn up in film subtitles (SUBTLEX-CH) and in general Chinese text (wordfreq). The first few dozen are rearranged so that real sentences are possible from the start. Claude wrote the sentences and translations. The voices are computer generated (Kokoro). Simplified characters, mainland pronunciation.</p></div>
+    <h2>Where this comes from</h2><div class="prose"><p>Word order blends how often words turn up in film subtitles (SUBTLEX-CH) and in general Chinese text (wordfreq). The first few dozen are rearranged so that real sentences are possible from the start. Every sentence in the grammar lessons, and ${fmt(DECK.filter(r => r.src).length)} of the word cards, come from <a href="https://tatoeba.org" target="_blank" rel="noopener">Tatoeba</a> contributors who say Chinese is their native language (CC BY 2.0 FR, some converted to simplified characters). Claude wrote the other sentences, the explanations and most of the English. Tap a word under Words to see who wrote its sentence. The voices are computer generated (Kokoro). Simplified characters, mainland pronunciation.</p></div>
     ${WEB ? "" : `<p class="dim small" id="sync">${esc(store.status())}</p>`}</div>`;
   if (WEB) offline.show();
 }
@@ -653,7 +722,7 @@ async function saveBackup() {
 function loadBackup() {
   const i = document.createElement("input"); i.type = "file"; i.accept = ".json,application/json"; i.onchange = async () => {
     let j; try { j = JSON.parse(await i.files[0].text()); if (!j || !j.c || typeof j.c !== "object") throw 0; } catch { toast("That isn't a backup from this app"); return; }
-    const n = Object.values(j.c).filter(a => learned(unpack(a))).length, d = new Date(j.saved);
+    const n = Object.keys(j.c).filter(k => k < DECK.length && learned(unpack(j.c[k]))).length, d = new Date(j.saved);
     dlg.innerHTML = `<div class="sheet"><div class="hd"><h2>Load this backup?</h2><button class="ico" data-a="close" aria-label="Close">${icon("x")}</button></div><p>${isNaN(d) ? "" : `Saved ${d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}. `}It has ${plural(n, "learned word")}.</p>
       <div class="acts"><button class="btn soft" id="bmerge">Add it to what's here<br><span class="dim small">For each card, the newest answer wins.</span></button><button class="btn soft" id="brep">Go back to it<br><span class="dim small">Every card returns to how it was in the file.</span></button></div></div>`;
     if (!dlg.open) dlg.showModal();
@@ -668,21 +737,22 @@ function loadBackup() {
 }
 // Keeps every recording on the device, so the app works on a plane or behind a bad connection.
 const offline = {
-  n: 0, on: false, all: 250, name: "msc-audio-1",
+  n: 0, on: false, get list() { return this.urls ||= [...new Set([...DECK.keys(), ...GR.cards.map((_, n) => GBASE + n)].map(i => new URL("audio/" + sound.name(i) + ".mp3", location.href).href))]; }, get all() { return this.list.length; }, name: "msc-audio-1",
   can: () => WEB && "caches" in window && !!navigator.serviceWorker,
-  async count() { try { this.n = (await (await caches.open(this.name)).keys()).length; } catch { this.n = 0; } return this.n; },
+  async count() { try { const w = new Set(this.list); this.n = (await (await caches.open(this.name)).keys()).filter(r => w.has(r.url)).length; } catch { this.n = 0; } return this.n; },
   async show() {
     if (!$("off")) return; if (!this.can()) { $("off").textContent = "This browser can't keep the app offline."; $("offb").hidden = true; return; }
     if (!this.on) await this.count(); const e = $("off"); if (!e) return;
-    e.textContent = this.n >= this.all ? "Everything is on this device: all cards and all recordings." : this.on ? `Saving recordings: ${Math.round(this.n / this.all * 100)}% of 31 MB.` : `The cards are saved. Recordings: ${Math.round(this.n / this.all * 100)}% of 31 MB.`;
+    e.textContent = this.n >= this.all ? "Everything is on this device: all cards and all recordings." : this.on ? `Saving recordings: ${Math.round(this.n / this.all * 100)}% of 34 MB.` : `The cards are saved. Recordings: ${Math.round(this.n / this.all * 100)}% of 34 MB.`;
     $("offb").hidden = this.on || this.n >= this.all;
   },
   auto() { if (this.can() && !(navigator.connection && navigator.connection.saveData)) this.run(); },
   async run() {
     if (this.on || !this.can()) return; this.on = true; await this.count(); this.show();
     try {
-      const c = await caches.open(this.name), have = new Set((await c.keys()).map(r => r.url)), at = Math.floor(Math.max(0, cards.findIndex(x => !x || !x.s)) / 10);
-      const list = Array.from({ length: this.all }, (_, k) => (k + at) % this.all).map(k => new URL("audio/" + String(k).padStart(3, "0") + ".mp3", location.href).href).filter(u => !have.has(u));
+      const c = await caches.open(this.name), have = new Set((await c.keys()).map(r => r.url)), want = new Set(this.list), at = Math.floor(Math.max(0, words().findIndex(x => !x || !x.s)) / 10);
+      for (const u of have) if (!want.has(u)) await c.delete(u); // recordings that have since been replaced
+      const g = this.list.filter(u => /\/g\d+\.mp3$/.test(u)), d = this.list.filter(u => !g.includes(u)), list = [...d.slice(at, at + 5), ...g, ...d.slice(at + 5), ...d.slice(0, at)].filter(u => !have.has(u));
       const work = async () => { while (list.length) { const u = list.shift(), r = await fetch(u); if (!r.ok) throw new Error(r.status); await c.put(u, r.clone()); this.n++; if (this.n % 5 === 0) this.show(); } };
       await Promise.all([work(), work()]);
     } catch { /* picked up again next time the app opens or comes back online */ }
@@ -704,6 +774,11 @@ const ACT = {
     if (store.pending() && !confirmOut) { confirmOut = true; setTimeout(() => confirmOut = false, 8000); toast("Some progress hasn't reached GitHub yet. Press again to sign out and lose it."); return; }
     confirmOut = false; store.signOut(); render(); toast("Signed out");
   },
+  lessons() { lesson = null; render(); view.scrollTop = 0; },
+  addcards() { startLesson(GR.lessons[lesson]); render(); toast("Added. They're next in your study."); },
+  restart() { startLesson(GR.lessons[lesson]); render(); toast("Its cards start over"); },
+  gotit() { sound.ready || sound.unlock(); startLesson(session.lesson); advance(); }, gknown() { startLesson(session.lesson, SRS.KNOWN); session.opened = false; advance(); },
+  peek(b) { dlg.innerHTML = `<div class="sheet"><div class="hd"><span></span><button class="ico" data-a="close" aria-label="Close">${icon("x")}</button></div>${lessonBody(GR.lessons[+b.dataset.l])}</div>`; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; },
   close() { dlg.close(); }, bury() { dlg.close(); bury(); },
   known() { dlg.close(); mark(session.i, SRS.KNOWN); advance(); }, bin() { dlg.close(); mark(session.i, SRS.BINNED); advance(); },
   morewords: moreWords,
@@ -712,14 +787,15 @@ const ACT = {
     for (let i = 0; i < n; i++) if (!cards[i] || cards[i].s === 0) { cards[i] = { ...SRS.blank(), s: SRS.KNOWN, t: now }; store.card(i); k++; }
     if (k) bump(today(), { lw: k, mt: k }); render(); toast(`${plural(k, "word")} marked as known`);
   },
-  unskip() { let k = 0, now = Date.now(); cards.forEach((c, i) => { if (c && c.s === 4) { cards[i] = { ...SRS.blank(), t: now }; store.card(i); k++; } }); if (k) bump(today(), { lw: -k, mt: -k }); render(); toast(`${plural(k, "word")} back in the deck`); }
+  unskip() { let k = 0, now = Date.now(); words().forEach((c, i) => { if (c && c.s === 4) { cards[i] = { ...SRS.blank(), t: now }; store.card(i); k++; } }); if (k) bump(today(), { lw: -k, mt: -k }); render(); toast(`${plural(k, "word")} back in the deck`); }
 };
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (e.target === dlg) { dlg.close(); return; } if (!b || b.disabled) return; const d = b.dataset;
-  if (d.tab) { tab = d.tab; sound.stop(); render(); view.scrollTop = 0; }
+  if (d.les !== undefined) { tab = "gram"; lesson = +d.les; sound.stop(); render(); view.scrollTop = 0; }
+  else if (d.tab) { tab = d.tab; lesson = null; sound.stop(); render(); view.scrollTop = 0; }
   else if (d.a) ACT[d.a](b);
   else if (d.g) grade(+d.g);
-  else if (d.tok) { session.sel = d.tok === DECK[session.i].w ? null : d.tok; const j = bare(d.tok); drawCard(); if (j) sound.play([[BYW.get(j), "w"]]); }
+  else if (d.tok) { session.sel = d.tok === rec(session.i).w ? null : d.tok; const j = bare(d.tok); drawCard(); if (j) sound.play([[BYW.get(j), "w"]]); }
   else if (d.step) setNum(d.step, prefs[d.step] + +d.by * (d.step === "revMax" ? 10 : 1));
   else if (d.w) wordSheet(+d.w);
   else if (d.m) { const i = +d.i; mark(i, +d.m); dlg.close(); if (tab === "words") { const top = view.scrollTop, n = shown; filterWords(); while (shown < n) moreWords(); view.scrollTop = top; } toast(["Back in the deck", "", "", "", "Marked as known", "Binned"][+d.m], "Undo", undo); }
@@ -734,8 +810,8 @@ document.addEventListener("change", e => {
   else if (d.check) { prefs[d.check] = e.target.checked; store.pref(); }
 });
 document.addEventListener("keydown", e => {
-  if (!session.on || dlg.open || e.metaKey || e.ctrlKey || e.altKey) return;
-  const k = e.key.toLowerCase(), fn = k === " " || k === "enter" ? () => session.back ? grade(2) : reveal() : session.back && "1234".includes(k) ? () => grade(+k - 1) : { r: ACT.play, s: ACT.slow, w: () => session.back && sound.play([[session.i, "w"]]), z: undo, u: undo }[k];
+  if (!session.on || session.lesson || dlg.open || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase(), fn = k === " " || k === "enter" ? () => session.back ? grade(2) : reveal() : session.back && "1234".includes(k) ? () => grade(+k - 1) : { r: ACT.play, s: ACT.slow, w: () => session.back && !isG(session.i) && sound.play([[session.i, "w"]]), z: undo, u: undo }[k];
   if (fn && !(k === "enter" && e.target.closest("button"))) { e.preventDefault(); if (!e.repeat) fn(); }
 });
 if (WEB) {
@@ -755,11 +831,11 @@ let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() 
 async function boot(was) {
   if (was && was.tab) { tab = was.tab; find = was.find || find; range = was.range ?? range; }
   for (let n = 0; ; n++) {
-    try { const r = await fetch("cards.json"); if (!r.ok) throw new Error(r.status); DECK = await r.json(); break; }
+    try { const [a, b] = await Promise.all(["cards.json", "grammar.json"].map(async f => { const r = await fetch(f); if (!r.ok) throw new Error(r.status); return r.json(); })); DECK = a; GR = b; break; }
     catch (e) { $("boot").textContent = "The card list didn't load. Trying again…"; await new Promise(r => setTimeout(r, Math.min(15000, 1000 * 2 ** n))); }
   }
   DECK.forEach((r, i) => { r.k = plain(r.p); BYW.set(r.w, i); });
-  cards = Array(DECK.length).fill(null); store.loadMirror(); render(); store.connect();
+  cards = Array(GBASE + GR.cards.length).fill(null); store.loadMirror(); render(); store.connect();
 }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => ({ tab, find, range }));

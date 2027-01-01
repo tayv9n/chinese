@@ -91,16 +91,18 @@
   }
 
   /* What is waiting. cards: array of states in teaching order (null when never seen).
-     opt: {newLeft, revLeft, now, skip: {index: true}} */
+     opt: {newLeft, revLeft, now, skip: {index: true}, words: how many of the cards are the word deck, first: new cards to
+     teach before any new word and outside the daily number (an opened grammar lesson)} */
   function queues(cards, opt) {
-    var now = opt.now, day = dayOf(now), skip = opt.skip || {}, learn = [], rev = [], fresh = [];
+    var now = opt.now, day = dayOf(now), skip = opt.skip || {}, learn = [], rev = [], fresh = [], words = opt.words === undefined ? cards.length : opt.words;
     for (var i = 0; i < cards.length; i++) {
       var c = cards[i];
       if (skip[i]) continue;
-      if (!c || c.s === NEW) { if (fresh.length < opt.newLeft) fresh.push(i); }
+      if (!c || c.s === NEW) { if (i < words && fresh.length < opt.newLeft) fresh.push(i); }
       else if (c.s === LEARN || c.s === RELEARN) learn.push(i);
       else if (c.s === REVIEW && c.d <= day) rev.push(i);
     }
+    fresh = (opt.first || []).filter(function (i) { return !skip[i]; }).concat(fresh);
     learn.sort(function (a, b) { return cards[a].d - cards[b].d; });
     // Most overdue first, relative to interval, so a backlog costs as little memory as possible.
     rev.sort(function (a, b) { return (day - cards[b].d) / cards[b].v - (day - cards[a].d) / cards[a].v || a - b; });

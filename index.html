@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Mandarin sentence cards</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Learn the 2,500 most common Mandarin words, one sentence at a time.">
+<meta name="description" content="Learn the 2,500 most common Mandarin words, one sentence at a time, with grammar lessons.">
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://gist.githubusercontent.com; media-src 'self' blob: data:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -104,6 +104,20 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .grades button:hover{background:var(--line)}
 .grades .g0{color:var(--red)}.grades .g2{background:var(--bluefill);color:#fff}.grades .g2 small{color:#fff}
 .hint{text-align:center;font-size:14px;color:var(--dim);padding-bottom:8px}
+
+/* grammar */
+.tok.t .hz{color:var(--red)}
+.zi button{border:0;background:none;padding:0 1px;font:inherit;font-size:1.12em;line-height:1.1;border-bottom:1.5px dotted var(--dim)}.zi{font-size:1.06em;white-space:nowrap}.wl .zi button{all:unset}
+.les{padding-block:16px 28px}.back1{margin-bottom:16px}.lt{font-size:28px;line-height:1.25}.lp{font-size:17px;padding-top:12px}.lh{font-size:18px;padding:22px 0 4px}
+.les .sent,.sheet .pats .sent,.sheet .exs .sent{justify-content:flex-start;--fs:28px;row-gap:2px}
+.pats{display:grid;gap:10px;margin-top:6px}.pats>div{background:var(--panel);border-radius:12px;padding:12px 16px}.pats b{font-size:17px}.pats .sent{margin-top:6px}
+.pats .tok:hover,.exs .tok:hover{background:var(--line)!important}
+.exs{list-style:none;margin:0 0 14px;padding:0}.exs li{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:12px 0}.exs li:first-child{border-top:0}.exs .ico{color:var(--blue);background:var(--panel);border-radius:50%;flex:none}.exs p{padding-left:2px}
+.les a,.sheet a{color:var(--blue)}.les .acts{display:grid;gap:8px;margin-top:22px}
+.two{display:grid;grid-template-columns:auto 1fr;gap:8px}
+.gnote{width:100%;max-width:560px;justify-content:space-between}.gnote b{line-height:1.3}.gnote .btn{white-space:nowrap;flex:none}.gnote>div{min-width:0}
+.gl button{grid-template-columns:2.4em minmax(0,1fr) auto}@media(max-width:480px){.gl button{grid-template-columns:2em minmax(0,1fr) auto}.two .btn{padding-inline:12px}}.gl .g{white-space:normal}
+.tense{background:var(--panel);border-radius:14px;padding:14px 16px;margin:16px 0 18px;display:grid;gap:12px}.tense>div{display:grid;grid-template-columns:8em 1fr;gap:10px;align-items:start}.tense>div>span{font-weight:600;padding-top:9px}.tense>div>div{display:flex;flex-wrap:wrap;gap:8px}.tense .btn{background:var(--bg);font-size:15px;padding:6px 12px}@media(max-width:560px){.tense>div{grid-template-columns:1fr;gap:4px}.tense>div>span{padding-top:0}}
 
 /* progress */
 .hero{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}.hero b{font-size:clamp(60px,14vw,104px);line-height:.95;font-weight:700;letter-spacing:-.02em}

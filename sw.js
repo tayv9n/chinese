@@ -1,7 +1,7 @@
 /* Keeps the whole app on the device. VERSION is stamped by tests/stamp.sh; a new one makes devices fetch the new files. */
-const VERSION = "184f27052e";
+const VERSION = "f71af529c5";
 const SHELL = "msc-app-" + VERSION, AUDIO = "msc-audio-1"; // change AUDIO (here and in app.js) only when recordings change
-const FILES = ["./", "index.html", "app.js", "srs.js", "github.js", "cards.json", "manifest.webmanifest", "fonts/wenkai.woff2", "fonts/fig-latin.woff2", "fonts/fig-latin-ext.woff2", "icons/180.png", "icons/192.png", "icons/512.png"];
+const FILES = ["./", "index.html", "app.js", "srs.js", "github.js", "cards.json", "grammar.json", "manifest.webmanifest", "fonts/wenkai.woff2", "fonts/fig-latin.woff2", "fonts/fig-latin-ext.woff2", "icons/180.png", "icons/192.png", "icons/512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("msc-") && k !== SHELL && k !== AUDIO).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {

@@ -1,6 +1,6 @@
 # Mandarin sentence cards
 
-Learn the 2,500 most common Mandarin words, one new word per sentence, with Anki-style reviews and recorded audio.
+Learn the 2,500 most common Mandarin words, one new word per sentence, with Anki-style reviews, recorded audio, and 57 short grammar lessons whose examples become review cards.
 
 **App:** https://tayv9n.github.io/chinese/
 
@@ -22,11 +22,13 @@ Nothing in this repository contains progress, keys or passwords.
 | `srs.js` | Review scheduling (SM-2, as in Anki) |
 | `github.js` | Sign-in and storage on GitHub |
 | `sw.js` | Keeps the app and recordings on the device |
-| `cards.json`, `audio/` | The deck. Each audio file holds ten cards |
-| `tests/` | `node tests/srs.test.js`, `node tests/github.test.js` (needs Playwright) |
+| `cards.json` | The deck, in teaching order |
+| `grammar.json` | The lessons and their example sentences |
+| `audio/` | Ten cards to a file. `gNN` is grammar, `NNNb` replaces `NNN` (the old ones stay for devices still on the first version) |
+| `tests/` | `node tests/srs.test.js`, then `grammar.test.js` and `github.test.js` (need Playwright) |
 
-The site is served from the `gh-pages` branch. Run `sh tests/stamp.sh` before committing a change, so devices fetch the new version. A card's position in `cards.json` is its key in saved progress: edit in place or append, never reorder or delete.
+The site is served from the `gh-pages` branch. Run `sh tests/stamp.sh` before committing a change, so devices fetch the new version. A card's position in `cards.json` is its key in saved progress: edit in place or append, never reorder or delete. Grammar card *n* is saved under 5000 + *n* and follows the same rule. Give a changed recording a new file name, because devices keep audio by name.
 
 ## Credits
 
-Word order blends SUBTLEX-CH film subtitle counts and wordfreq. Sentences and translations were written by Claude and have not been checked by a native speaker. Voices are computer generated with Kokoro (Apache 2.0). Fonts: LXGW WenKai (a subset) and Figtree, both under the SIL Open Font License in `fonts/`.
+Word order blends SUBTLEX-CH film subtitle counts and wordfreq. All grammar examples and the deck sentences that carry a `src` field (sentence number and author) are from [Tatoeba](https://tatoeba.org), written by contributors who list Chinese as their native language, under [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/). Some were converted from traditional to simplified characters. The remaining sentences, the lesson explanations and most of the English are by Claude and have not been checked by a native speaker. Voices are computer generated with Kokoro (Apache 2.0). Fonts: LXGW WenKai (a subset) and Figtree, both under the SIL Open Font License in `fonts/`.
