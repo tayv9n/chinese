@@ -288,7 +288,7 @@ const sound = {
     this.el.src = "data:audio/wav;base64," + btoa(String.fromCharCode(...b));
     const p = this.el.play(); if (p) p.catch(e => { if (e.name === "NotAllowedError") this.ready = false; });
   },
-  name: i => rec(i).f || String(Math.floor(i / 10)).padStart(3, "0"),
+  name: i => isG(i) ? "h" + String(Math.floor((i - GBASE) / 10)).padStart(2, "0") : String(Math.floor(i / 10)).padStart(3, "0") + "c", // a new recording needs a new name: devices keep files by name
   file(i) {
     const n = this.name(i);
     if (!this.files.has(n)) {
@@ -659,7 +659,7 @@ function drawSettings() {
     <p>Both treated cards as the small part. The cards stop words leaking away; hours of shows, music and reading are what turn them into Chinese. If you're short on time, cut new words to zero before you cut those.</p>
     <p>Tap any word on the back of a card to see its meaning. Tones are written as spoken for 不 and 一. Two third tones in a row are written normally, though you'll hear the first one rise.</p></div>
     <h2>Keyboard</h2><div class="prose"><p>Space shows the answer, then counts as Good. 1 to 4 grade. R replays, S plays slowly, W says the word, Z undoes.</p></div>
-    <h2>Where this comes from</h2><div class="prose"><p>Word order blends how often words turn up in film subtitles (SUBTLEX-CH) and in general Chinese text (wordfreq). The first few dozen are rearranged so that real sentences are possible from the start. Every sentence in the grammar lessons, and ${fmt(DECK.filter(r => r.src).length)} of the word cards, come from <a href="https://tatoeba.org" target="_blank" rel="noopener">Tatoeba</a> contributors who say Chinese is their native language (CC BY 2.0 FR, some converted to simplified characters). Claude wrote the other sentences, the explanations and most of the English. Tap a word under Words to see who wrote its sentence. The voices are computer generated (Kokoro). Simplified characters, mainland pronunciation.</p></div>
+    <h2>Where this comes from</h2><div class="prose"><p>Word order blends how often words turn up in film subtitles (SUBTLEX-CH) and in general Chinese text (wordfreq). The first few dozen are rearranged so that real sentences are possible from the start. Every sentence in the grammar lessons, and ${fmt(DECK.filter(r => r.src).length)} of the word cards, come from <a href="https://tatoeba.org" target="_blank" rel="noopener">Tatoeba</a> contributors who say Chinese is their native language (CC BY 2.0 FR, some converted to simplified characters). Claude wrote the other sentences, the explanations and most of the English. Tap a word under Words to see who wrote its sentence. Single words are spoken by native speakers: Yue Tan, and Chen Wang for a few, from <a href="https://github.com/hugolpz/audio-cmn" target="_blank" rel="noopener">Audio-CMN</a> (CC BY-SA 4.0, trimmed and levelled). About 250 words they didn't record, and every full sentence, use one computer voice (Qwen3-TTS). Simplified characters, mainland pronunciation.</p></div>
     ${WEB ? "" : `<p class="dim small" id="sync">${esc(store.status())}</p>`}</div>`;
   if (WEB) offline.show();
 }
@@ -752,7 +752,7 @@ const offline = {
     try {
       const c = await caches.open(this.name), have = new Set((await c.keys()).map(r => r.url)), want = new Set(this.list), at = Math.floor(Math.max(0, words().findIndex(x => !x || !x.s)) / 10);
       for (const u of have) if (!want.has(u)) await c.delete(u); // recordings that have since been replaced
-      const g = this.list.filter(u => /\/g\d+\.mp3$/.test(u)), d = this.list.filter(u => !g.includes(u)), list = [...d.slice(at, at + 5), ...g, ...d.slice(at + 5), ...d.slice(0, at)].filter(u => !have.has(u));
+      const g = this.list.filter(u => /\/h\d+\.mp3$/.test(u)), d = this.list.filter(u => !g.includes(u)), list = [...d.slice(at, at + 5), ...g, ...d.slice(at + 5), ...d.slice(0, at)].filter(u => !have.has(u));
       const work = async () => { while (list.length) { const u = list.shift(), r = await fetch(u); if (!r.ok) throw new Error(r.status); await c.put(u, r.clone()); this.n++; if (this.n % 5 === 0) this.show(); } };
       await Promise.all([work(), work()]);
     } catch { /* picked up again next time the app opens or comes back online */ }
