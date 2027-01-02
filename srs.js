@@ -11,10 +11,10 @@
   var CFG = {
     learnSteps: [1, 10], relearnSteps: [10], gradDays: 1, easyDays: 4,
     startEase: 2.5, minEase: 1.3, hardMul: 1.2, easyMul: 1.3, lapseMul: 0,
-    maxDays: 36500, leech: 8, aheadMin: 20, rolloverHour: 4, matureDays: 21
+    maxDays: 36500, leech: 8, aheadMin: 20, rolloverHour: 0, matureDays: 21
   };
 
-  // Local calendar day as a whole number. The study day turns over at 4 am, as in Anki.
+  // Local calendar day as a whole number. The study day turns over at local midnight (Anki waits until 4 am, which hides the new day from anyone up late).
   function dayOf(ms) {
     var d = new Date(ms - CFG.rolloverHour * 3600000);
     return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);

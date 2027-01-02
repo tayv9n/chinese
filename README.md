@@ -25,7 +25,7 @@ Nothing in this repository contains progress, keys or passwords.
 | `cards.json` | The deck, in teaching order |
 | `grammar.json` | The lessons and their example sentences |
 | `audio/` | Ten cards to a file: `NNNc` the deck, `hNN` grammar. `NNN`, `NNNb` and `gNN` are older recordings, kept for devices still on an older version |
-| `tests/` | `node tests/srs.test.js`, then `grammar.test.js` and `github.test.js` (need Playwright) |
+| `tests/` | `node tests/srs.test.js`, then `day.test.js`, `grammar.test.js` and `github.test.js` (need Playwright) |
 
 The site is served from the `gh-pages` branch. Run `sh tests/stamp.sh` before committing a change, so devices fetch the new version. A card's position in `cards.json` is its key in saved progress: edit in place or append, never reorder or delete. Grammar card *n* is saved under 5000 + *n* and follows the same rule. Give a changed recording a new file name, because devices keep audio by name.
 

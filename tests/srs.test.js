@@ -13,8 +13,8 @@ L=S.answer(L,2,t+6e5,1);assert.equal(L.s,2);assert.equal(L.v,1);
 // ordering hard<good<easy always, label equals outcome, purity
 for(let n=0;n<20000;n++){const x={s:2,d:S.dayOf(now)-Math.floor(Math.random()*40),v:1+Math.floor(Math.random()**3*900),e:1.3+Math.random()*1.7,r:n%50,l:0,p:0,f:1,t:0};
  const b=JSON.stringify(x);const r=[1,2,3].map(g=>S.answer(x,g,now,n).v);assert(r[0]<r[1]&&r[1]<r[2]&&r[0]>x.v,JSON.stringify([x,r]));assert.equal(JSON.stringify(x),b)}
-// day rollover 4am
-assert.equal(S.dayOf(new Date(2027,0,6,3,59).getTime()),S.dayOf(now));assert.equal(S.dayOf(new Date(2027,0,6,4,1).getTime()),S.dayOf(now)+1);
+// the day turns over at local midnight
+assert.equal(S.dayOf(new Date(2027,0,5,23,59,59).getTime()),S.dayOf(now));assert.equal(S.dayOf(new Date(2027,0,6,0,0,1).getTime()),S.dayOf(now)+1);
 assert.equal(S.dayKey(S.dayOf(now)),'2027-01-05');assert.equal(S.keyDay('2027-01-05'),S.dayOf(now));
 // 2-year simulation: 7 new per day, 90% recall
 const N=2500,cards=Array(N).fill(null);let day0=new Date(2027,0,1,9).getTime(),peak=0,tot=0,hist=[];

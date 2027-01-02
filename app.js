@@ -824,7 +824,10 @@ if (WEB) {
 const leave = () => { store.mirrorNow(); store.flush(); };
 addEventListener("pagehide", leave);
 let lastDay = today();
-document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); else if (!session.on && today() !== lastDay) { lastDay = today(); render(); } });
+// An app left open shows the new day by itself: on the minute, and as soon as it comes back to the front.
+function newDay() { if (document.hidden || session.on || dlg.open || today() === lastDay) return; lastDay = today(); render(); }
+document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); else newDay(); });
+addEventListener("pageshow", newDay); addEventListener("focus", newDay); setInterval(newDay, 30000);
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (!session.on && tab === "stats") render(); }, 150); });
 
 /* ---------- start ---------- */
